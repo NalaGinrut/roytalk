@@ -94,7 +94,7 @@
 
 (get "/feed/atom"
   (lambda (rc)
-    (let* ((posts (feed-posts rc 30))
+    (let* ((posts (feed-posts rc 5))
            (updated (if (pair? posts) (row-ref (car posts) "updated_rfc3339") "2026-01-01T00:00:00Z")))
       (emit-text
        (string-append
