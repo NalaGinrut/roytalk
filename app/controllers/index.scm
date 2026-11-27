@@ -13,13 +13,6 @@
 ;; enough that the page stays a page. Page one is "/", the rest "?page=N".
 (define home-per-page 10)
 
-;; RFC 8288 Link headers let an agent find the machine-readable surfaces
-;; without parsing the page. The catalog (RFC 9727) and the OpenAPI document
-;; it describes live in the api controller; relative references resolve
-;; against the home page's URL.
-(define (discovery-headers)
-  '((link . "</.well-known/api-catalog>; rel=\"api-catalog\", </openapi.json>; rel=\"service-desc\"; type=\"application/json\"")))
-
 (define (home-page-url n)
   (if (= n 1)
       (absolute-url "/")
@@ -65,8 +58,7 @@
       ;; Past the last page there is nothing to show; say so rather than
       ;; rendering an empty home page with a pager on it.
       (when (and (> page 1) (null? posts)) (not-found!))
-      (render "index/index" (the-environment)
-              #:headers (append (public-cache) (discovery-headers))))))
+      (render "index/index" (the-environment) #:headers (public-cache)))))
 
 (get "/archive"
   (lambda (rc)
@@ -122,8 +114,8 @@
            (canonical (absolute-url "/principles")))
       (render "index/principles" (the-environment) #:headers (public-cache)))))
 
-;; Artanis uses the route string as an irregex without escaping it (see the
-;; note in app/controllers/api.scm), so literal dots are escaped here.
+;; Artanis uses the route string as an irregex without escaping it, so literal
+;; dots are escaped here.
 (get "/robots\\.txt"
   (lambda (rc)
     ;; Open to every reader, machines included (see the principles page).
