@@ -26,6 +26,7 @@
             form-params
             form-ref
             query-ref
+            request-header
             cookie-ref
             make-cookie
             clear-cookie
@@ -171,8 +172,13 @@
         (string-append name "=; Path=/; Max-Age=0; SameSite=Lax"
                        (if (secure-cookies?) "; Secure" ""))))
 
+(define (request-header rc name)
+  "The header as Guile parsed it: a string, or a structured list for headers
+such as Accept."
+  (assq-ref (request-headers (rc-req rc)) name))
+
 (define (header rc name)
-  (let ((v (assq-ref (request-headers (rc-req rc)) name)))
+  (let ((v (request-header rc name)))
     (cond ((string? v) v)
           ((not v) #f)
           (else (->str v)))))

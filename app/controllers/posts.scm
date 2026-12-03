@@ -7,7 +7,7 @@
              (roytalk util) (roytalk settings) (roytalk db) (roytalk web)
              (app models posts) (app models questions) (app models accounts)
              (app models sponsors)
-             (roytalk views) (roytalk auth))
+             (roytalk views) (roytalk auth) (roytalk markdown))
 
 ;; ------------------------------------------------------------------ helpers
 
@@ -78,22 +78,59 @@
 
 ;; ------------------------------------------------------------------ the essay
 
+(define (emit-post-markdown post suffix?)
+  "The essay as Markdown. SUFFIX? is true for /posts/<slug>.md, whose address
+is unique, so it may be shared-cached. The negotiated form varies by Accept,
+which a shared cache does not understand, so the browser keeps it private."
+  (let* ((slug (row-ref post "slug"))
+         (canonical (absolute-url (post-path slug)))
+         (link (cons 'link (format #f "<~a>; rel=\"canonical\"" canonical)))
+         (body (post->markdown
+                #:slug slug
+                #:title (row-ref post "title")
+                #:dek (row-ref post "dek")
+                #:body (row-ref post "body_md")
+                #:published (row-ref post "published_rfc3339")
+                #:updated (row-ref post "updated_rfc3339")
+                #:tags (row-ref post "tags")
+                #:source-title (row-ref post "source_title")
+                #:source-url (row-ref post "source_url"))))
+    (emit-text body
+               #:type 'text/markdown
+               #:headers
+               (if suffix?
+                   (append (public-cache) (list link))
+                   (append '((cache-control . (private (max-age . 60)))
+                             (vary accept))
+                           (list link))))))
+
 (get "/posts/:slug"
   (lambda (rc)
-    (let ((post (post-by-slug rc (params rc "slug"))))
+    ;; /posts/<slug>.md is the same essay for agents that do not negotiate;
+    ;; the suffix is recognised here, so it never reaches the database as part
+    ;; of a slug.
+    (let* ((requested (or (params rc "slug") ""))
+           (suffix? (string-suffix? ".md" requested))
+           (wanted (if suffix?
+                       (substring requested 0 (- (string-length requested) 3))
+                       requested))
+           (post (post-by-slug rc wanted)))
       (unless post (not-found!))
-      (let* ((slug (row-ref post "slug"))
-             (questions (questions-for-post rc (row-ref post "id") #f))
-             (text (html->text (row-ref post "body_html")))
-             (stale? (lambda (q) (not (quote-still-there? text (row-ref q "quote_exact")))))
-             (page-title (string-append (row-ref post "title") " · " (site-name)))
-             (page-desc (if (present? (row-ref post "dek")) (row-ref post "dek") (excerpt text 180)))
-             (canonical (absolute-url (post-path slug)))
-             (sponsor (sponsor-for rc "article"))
-             (sponsor-class " post-sponsor")
-             (views (or (row-ref post "views") 0))
-             (extra-ld (article-ld post questions)))
-        (render "posts/show" (the-environment) #:headers (public-cache))))))
+      (if (or suffix? (markdown-accept? (request-header rc 'accept)))
+          (emit-post-markdown post suffix?)
+          (let* ((slug (row-ref post "slug"))
+                 (questions (questions-for-post rc (row-ref post "id") #f))
+                 (text (html->text (row-ref post "body_html")))
+                 (stale? (lambda (q) (not (quote-still-there? text (row-ref q "quote_exact")))))
+                 (page-title (string-append (row-ref post "title") " · " (site-name)))
+                 (page-desc (if (present? (row-ref post "dek")) (row-ref post "dek") (excerpt text 180)))
+                 (canonical (absolute-url (post-path slug)))
+                 (sponsor (sponsor-for rc "article"))
+                 (sponsor-class " post-sponsor")
+                 (views (or (row-ref post "views") 0))
+                 (extra-ld (article-ld post questions)))
+            (render "posts/show" (the-environment)
+                    #:headers (append (public-cache) '((vary accept)))))))))
 
 ;; A count of human reads: site.js sends this once per page view after a few
 ;; seconds. Crawlers rarely run scripts; known ones are dropped by User-Agent.

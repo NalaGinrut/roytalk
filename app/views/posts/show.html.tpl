@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <@include shared/head.html.tpl %>
+<link rel="alternate" type="text/markdown" href=<%= (qa (absolute-url (string-append "/posts/" slug ".md"))) %>>
 <meta property="og:type" content="article">
 <script type="application/ld+json"><%= extra-ld %></script>
 </head>
